@@ -1,0 +1,23 @@
+{
+  "name": "pid-line-tracer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "라인 트레이싱 PID 제어 체험 — Kp/Ki/Kd를 튜닝해 가상 RC카로 코스를 가장 빠르게 완주하는 데모.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.14.0",
+    "next": "^15.1.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.7",
+    "@types/react": "^19.0.7",
+    "@types/react-dom": "^19.0.3",
+    "typescript": "^5.7.3"
+  }
+}
