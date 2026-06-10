@@ -45,6 +45,8 @@ function esc(s: string) {
 const SPARK_W = 880;
 const SPARK_H = 64;
 const SPARK_CAP = 420; // 60Hz × 7초
+// 스키드 마크 임계: 서보 포화 + 횡오차가 이 값(px)을 넘으면 타이어 자국을 남긴다
+const SKID_E = 22;
 
 // ── 연석(타이트 코너) 구간 사전 계산 ──────────────────────────
 // 회전 반경 90px 미만 구간을 ±6 인덱스 확장 후 병합해, 도로 양 가장자리의
@@ -145,6 +147,9 @@ export default function PidGame() {
   const eHistRef = useRef<number[]>([]);
   // 정적 트랙 레이어(도로·연석·중심선·출발선) — 마운트 시 1회 렌더
   const trackLayerRef = useRef<HTMLCanvasElement | null>(null);
+  // 스키드 마크 누적 레이어(랩 동안 잔존, 리셋 시 클리어)
+  const skidLayerRef = useRef<HTMLCanvasElement | null>(null);
+  const skidCtxRef = useRef<CanvasRenderingContext2D | null>(null);
   // PID 항별 미터
   const mPFill = useRef<HTMLDivElement>(null);
   const mIFill = useRef<HTMLDivElement>(null);
@@ -435,6 +440,8 @@ export default function PidGame() {
     // 정적 트랙 레이어
     const layer = trackLayerRef.current;
     if (layer) ctx.drawImage(layer, 0, 0, FIELD.w, FIELD.h);
+    const skid = skidLayerRef.current;
+    if (skid) ctx.drawImage(skid, 0, 0, FIELD.w, FIELD.h);
     // 베스트 랩 고스트 라인
     const bt = bestTrailRef.current;
     if (bt.length > 1) {
@@ -445,16 +452,22 @@ export default function PidGame() {
       for (let i = 1; i < bt.length; i++) ctx.lineTo(bt[i][0], bt[i][1]);
       ctx.stroke();
     }
-    // 자취
+    // 자취: 속도 비례 두께·알파의 발광 라인(넓은 글로우 + 밝은 코어 2회 스트로크)
     const trail = trailRef.current;
     if (trail.length > 1) {
-      ctx.lineWidth = 2.4;
       for (let i = 1; i < trail.length; i++) {
         const al = i / trail.length;
-        ctx.strokeStyle = `rgba(82,214,206,${al * 0.7})`;
+        const dx = trail[i][0] - trail[i - 1][0];
+        const dy = trail[i][1] - trail[i - 1][1];
+        const sp = Math.min(1, (Math.hypot(dx, dy) * 60) / 400); // 0~1, 400px/s 기준
         ctx.beginPath();
         ctx.moveTo(trail[i - 1][0], trail[i - 1][1]);
         ctx.lineTo(trail[i][0], trail[i][1]);
+        ctx.strokeStyle = `rgba(82, 214, 206, ${al * (0.1 + sp * 0.16)})`;
+        ctx.lineWidth = 5 + sp * 5;
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(140, 240, 233, ${al * (0.35 + sp * 0.45)})`;
+        ctx.lineWidth = 1.6 + sp * 1.2;
         ctx.stroke();
       }
     }
@@ -552,6 +565,28 @@ export default function PidGame() {
         trailRef.current.push([car.x, car.y]);
         if (trailRef.current.length > 150) trailRef.current.shift();
         fullTrailRef.current.push([car.x, car.y]);
+        // 포화 + 큰 오차 → 뒷바퀴 위치에 스키드 마크 누적
+        if (car.saturated && Math.abs(car.e) > SKID_E) {
+          const sctx = skidCtxRef.current;
+          if (sctx) {
+            const cos = Math.cos(car.th);
+            const sin = Math.sin(car.th);
+            const rx = -CAR.LEN / 2 + 2; // 뒤차축(차체 좌표)
+            for (const side of [-1, 1]) {
+              const ry = side * (CAR.WID / 2 - 2);
+              sctx.fillStyle = "rgba(8, 11, 15, 0.16)";
+              sctx.beginPath();
+              sctx.arc(
+                car.x + cos * rx - sin * ry,
+                car.y + sin * rx + cos * ry,
+                1.7,
+                0,
+                Math.PI * 2,
+              );
+              sctx.fill();
+            }
+          }
+        }
         eHistRef.current.push(car.e);
         if (eHistRef.current.length > SPARK_CAP) eHistRef.current.shift();
         accRef.current -= SIM.DT;
@@ -581,6 +616,7 @@ export default function PidGame() {
     trailRef.current = [];
     fullTrailRef.current = [];
     eHistRef.current = [];
+    skidCtxRef.current?.clearRect(0, 0, FIELD.w, FIELD.h);
     accRef.current = 0;
     lastRef.current = 0;
     if (clockRef.current) clockRef.current.textContent = "0.00";
@@ -666,6 +702,15 @@ export default function PidGame() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctxRef.current = ctx;
     buildTrackLayer(dpr);
+    const skid = document.createElement("canvas");
+    skid.width = FIELD.w * dpr;
+    skid.height = FIELD.h * dpr;
+    const skidCtx = skid.getContext("2d");
+    if (skidCtx) {
+      skidCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      skidLayerRef.current = skid;
+      skidCtxRef.current = skidCtx;
+    }
     const sc = sparkRef.current;
     if (sc) {
       const sctx = sc.getContext("2d");
