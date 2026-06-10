@@ -862,9 +862,8 @@ export default function PidGame() {
       const next: Gains = { kp: p.kp, ki: p.ki, kd: p.kd, v: p.v };
       gainsRef.current = next;
       setGains(next);
-      start();
     },
-    [start],
+    [],
   );
 
   const onSlide = (key: keyof Gains) => (v: number) => {
@@ -1171,12 +1170,6 @@ export default function PidGame() {
                   <span className="rk">{medal}</span>
                   <span className="who">
                     <span className="nm">{esc(e.name)}</span>
-                    <span className="gn">
-                      <span className="gchip p">Kp {fmtVal(e.kp)}</span>
-                      <span className="gchip i">Ki {fmtVal(e.ki)}</span>
-                      <span className="gchip d">Kd {fmtVal(e.kd)}</span>
-                      <span className="gchip v">v {e.v}</span>
-                    </span>
                   </span>
                   <span className="tm">
                     {e.t.toFixed(3)}

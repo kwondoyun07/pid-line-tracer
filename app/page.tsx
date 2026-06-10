@@ -16,13 +16,6 @@ export default function Page() {
       </header>
 
       <PidGame />
-
-      <p className="foot">
-        이 페이지는 발표용 인터랙티브 데모입니다. 본문 발표 자료(컨플루언스)와
-        같은 시각 언어를 공유하며, 리더보드 공유 DB(<code>Turso</code>)는
-        선택사항입니다 — 설정 방법은 저장소의 <code>README</code> 를
-        참고하세요.
-      </p>
     </main>
   );
 }
