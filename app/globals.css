@@ -588,6 +588,10 @@ input[type="range"]::-webkit-slider-thumb {
   background: var(--ink);
   border: 3px solid var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+input[type="range"]:hover::-webkit-slider-thumb {
+  transform: scale(1.18);
 }
 input[type="range"]::-moz-range-thumb {
   width: 16px;
@@ -617,12 +621,15 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   font-family: var(--sans);
   transition:
     border-color 0.15s,
-    transform 0.05s,
-    background 0.15s;
+    transform 0.12s,
+    background 0.15s,
+    box-shadow 0.15s;
 }
 .preset:hover {
   border-color: var(--teal-br);
   background: #13202a;
+  transform: translateY(-1.5px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
 }
 .preset:active {
   transform: translateY(1px);
@@ -680,8 +687,9 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   border: 1px solid transparent;
   transition:
     filter 0.15s,
-    transform 0.05s,
-    border-color 0.15s;
+    transform 0.12s,
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 .btn:active {
   transform: translateY(1px);
@@ -693,6 +701,8 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 }
 .btn-go:hover {
   filter: brightness(1.12);
+  transform: translateY(-1.5px);
+  box-shadow: 0 6px 18px rgba(25, 167, 180, 0.35);
 }
 .btn-ghost {
   background: transparent;
@@ -702,6 +712,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 .btn-ghost:hover {
   border-color: var(--muted-d);
   color: var(--ink);
+  transform: translateY(-1.5px);
 }
 
 /* ── leaderboard ────────────────────────────────────────────── */
@@ -896,5 +907,15 @@ li.fresh {
   }
   .cnum {
     animation: none;
+  }
+  .btn,
+  .preset,
+  input[type="range"]::-webkit-slider-thumb {
+    transition: none;
+  }
+  .btn-go:hover,
+  .btn-ghost:hover,
+  .preset:hover {
+    transform: none;
   }
 }
