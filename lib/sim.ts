@@ -3,17 +3,27 @@
 // 조향 서보에는 1차 지연(TAU)이 있어, P 게인이 과하면 현실처럼 진동/오버슈트가 난다.
 // 모든 상수는 headless 시뮬레이션으로 검증된 값이다.
 
-import { CENTER as C, N } from "./track";
+import { CENTER as C, N, ROAD_WIDTH } from "./track";
 
 export const SIM = {
   DT: 1 / 60, // 고정 타임스텝
   LOOK: 14, // 전방 주시 거리(px)
   TAU: 0.12, // 조향 서보 1차 지연 시간상수(s)
   MAXTURN: 4.5, // 최대 각속도(rad/s)
-  DNF: 56, // 이 횡방향 오차(px)를 넘으면 코스 이탈(DNF)
   MAXT: 45, // 제한 시간(s)
   I_CLAMP: 400, // 적분 와인드업 방지 클램프
 } as const;
+
+// 차체 치수(px). 렌더링과 이탈 판정이 같은 값을 공유한다.
+export const CAR = {
+  LEN: 18, // 길이
+  WID: 12, // 폭
+  CORNER: 3, // 모서리 라운드 반경
+} as const;
+
+// 정렬 주행 기준, 차체가 아스팔트에서 완전히 떨어지는 횡오차 근사값.
+// (도로 반폭 + 차체 반폭) — UI 오차 눈금/이탈 한계 표시용.
+export const OFFROAD_E = ROAD_WIDTH / 2 + CAR.WID / 2;
 
 export type CarState = "idle" | "run" | "finish" | "dnf" | "timeout";
 
@@ -69,7 +79,7 @@ export function makeCar(): Car {
 
 // 한 타임스텝 진행. car 를 직접 갱신한다.
 export function step(car: Car, g: Gains): void {
-  const { DT, LOOK, TAU, MAXTURN, DNF, MAXT, I_CLAMP } = SIM;
+  const { DT, LOOK, TAU, MAXTURN, MAXT, I_CLAMP } = SIM;
 
   // 전방 주시점(센서) 위치
   const sx = car.x + LOOK * Math.cos(car.th);
@@ -106,7 +116,44 @@ export function step(car: Car, g: Gains): void {
   const e = tx * (sy - C[best][1]) - ty * (sx - C[best][0]);
   car.e = e;
 
-  if (Math.abs(e) > DNF) {
+  // ── 코스 이탈 판정: 차체가 아스팔트와 접촉하는지 ──
+  // 아스팔트 = 중심선 ±ROAD_WIDTH/2. 주변 중심선 점들을 차체 좌표계로 옮겨
+  // 라운드 사각형까지의 거리(SDF)를 구하고, 최솟값이 도로 반폭을 넘으면
+  // 차체 어느 부분도 아스팔트에 닿지 않는 것이므로 DNF.
+  // 탐색 창은 호길이 기준(후방 60px·전방 25px). 샘플 간격이 불균일해서
+  // (0.9~5.4px) 인덱스 고정 창은 촘촘한 구간에서 실제 커버 길이가 줄어들고,
+  // best 가 센서(차체보다 LOOK px 앞) 기준이라 진동 주행에서는 접촉점이
+  // 한참 뒤로 밀리기 때문이다 — 헤드리스 스위프로 검증된 한계값.
+  const hx = CAR.LEN / 2 - CAR.CORNER;
+  const hy = CAR.WID / 2 - CAR.CORNER;
+  const cosTh = Math.cos(car.th);
+  const sinTh = Math.sin(car.th);
+  const touches = (i: number): boolean => {
+    const dx = C[i][0] - car.x;
+    const dy = C[i][1] - car.y;
+    const qx = Math.abs(cosTh * dx + sinTh * dy) - hx;
+    const qy = Math.abs(-sinTh * dx + cosTh * dy) - hy;
+    const ox = qx > 0 ? qx : 0;
+    const oy = qy > 0 ? qy : 0;
+    return Math.hypot(ox, oy) - CAR.CORNER <= ROAD_WIDTH / 2;
+  };
+  let onRoad = touches(best);
+  for (const dir of [-1, 1]) {
+    if (onRoad) break;
+    const span = dir < 0 ? 60 : 25; // 후방 / 전방 호길이(px)
+    let arc = 0;
+    let prev = best;
+    for (let k = 1; arc < span; k++) {
+      const i = (((best + dir * k) % N) + N) % N;
+      arc += Math.hypot(C[i][0] - C[prev][0], C[i][1] - C[prev][1]);
+      prev = i;
+      if (touches(i)) {
+        onRoad = true;
+        break;
+      }
+    }
+  }
+  if (!onRoad) {
     car.state = "dnf";
     return;
   }

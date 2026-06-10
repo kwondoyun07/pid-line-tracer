@@ -46,15 +46,15 @@ export interface Preset {
 // 각 항의 효과를 한 번에 보여주기 위한 프리셋(시뮬레이션으로 거동 검증됨).
 export const PRESETS: Preset[] = [
   { label: "P만 (약)", hint: "보정이 약해 코너에서 이탈", kp: 0.06, ki: 0, kd: 0, v: 130 },
-  { label: "P만 (강·진동)", hint: "완주하지만 좌우로 진동", kp: 0.45, ki: 0, kd: 0, v: 150 },
+  { label: "P만 (강·진동)", hint: "완주하지만 좌우로 진동", kp: 0.6, ki: 0, kd: 0, v: 140 },
   { label: "PD (안정)", hint: "D가 진동을 잡아 매끄럽게", kp: 0.3, ki: 0, kd: 0.12, v: 260 },
-  { label: "PID (질주)", hint: "안정적으로 고속 주행", kp: 0.45, ki: 0.03, kd: 0.2, v: 290 },
+  { label: "PID (질주)", hint: "안정적으로 고속 주행", kp: 0.75, ki: 0.05, kd: 0.45, v: 265 },
 ];
 
 // 항상 존재하는 기준 기록. 초기화해도 남는다.
 export const SEED_SCORES: Omit<ScoreRow, "id" | "createdAt">[] = [
-  { name: "데모봇 (잘 튜닝된 PID)", kp: 0.45, ki: 0.03, kd: 0.2, v: 290, t: 9.23, seed: true },
-  { name: "P만 사용한 봇", kp: 0.45, ki: 0, kd: 0, v: 150, t: 20.42, seed: true },
+  { name: "데모봇 (잘 튜닝된 PID)", kp: 0.75, ki: 0.05, kd: 0.45, v: 265, t: 9.73, seed: true },
+  { name: "P만 사용한 봇", kp: 0.6, ki: 0, kd: 0, v: 140, t: 18.32, seed: true },
 ];
 
 const isFiniteNum = (x: unknown): x is number =>
@@ -77,8 +77,10 @@ export function sanitizeScore(input: unknown): ScoreInput | null {
   if (ki < RANGES.ki.min || ki > RANGES.ki.max + 0.8) return null;
   if (kd < RANGES.kd.min || kd > RANGES.kd.max + 1.5) return null;
   if (v < RANGES.v.min - 20 || v > RANGES.v.max + 80) return null;
-  // 트랙 길이(≈2491px) ÷ 최대 속도 기준 물리적 최소 랩타임은 약 6.2s.
-  // 코너 안쪽을 깎는 주행을 감안해도 5.5s 미만은 불가능/조작 값으로 거부한다.
+  // 고정 게인 기준 전역 최속 랩은 9.467s(헤드리스 전수 스위프로 확인)지만,
+  // 주행 중 슬라이더 조정(게인 스케줄링)으로는 그보다 빠른 정당한 기록이
+  // 가능하다. 따라서 하한은 경로 길이 기반 물리 한계로만 둔다:
+  // 트랙 길이(≈2491px) ÷ 최대 속도 400px/s ≈ 6.2s, 코너 컷 감안 5.5s.
   if (t < 5.5 || t > SIM.MAXT + 0.5) return null;
 
   let name = typeof o.name === "string" ? o.name.trim() : "";

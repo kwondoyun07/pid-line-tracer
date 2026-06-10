@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CENTER as C, N, RADII, ROAD_WIDTH, FIELD } from "@/lib/track";
-import { makeCar, step, SIM, type Car, type Gains } from "@/lib/sim";
+import {
+  makeCar,
+  step,
+  SIM,
+  CAR,
+  OFFROAD_E,
+  type Car,
+  type Gains,
+} from "@/lib/sim";
 import {
   DEFAULT_GAINS,
   PRESETS,
@@ -136,7 +144,7 @@ export default function PidGame() {
   const updateErr = useCallback((e: number) => {
     const el = errFillRef.current;
     if (!el) return;
-    const frac = Math.max(-1, Math.min(1, e / SIM.DNF));
+    const frac = Math.max(-1, Math.min(1, e / OFFROAD_E));
     el.style.left = `${50 + frac * 50}%`;
     const m = Math.abs(frac);
     el.style.background =
@@ -189,7 +197,7 @@ export default function PidGame() {
     const h = SPARK_H;
     const pad = 4;
     ctx.clearRect(0, 0, w, h);
-    // DNF 경계(±56px)와 중심선
+    // 이탈 한계(±OFFROAD_E px)와 중심선
     ctx.strokeStyle = "rgba(229,84,75,.4)";
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 5]);
@@ -213,7 +221,7 @@ export default function PidGame() {
     ctx.beginPath();
     for (let i = 0; i < hist.length; i++) {
       const x = w - (hist.length - 1 - i) * stepX;
-      const y = h / 2 - (hist[i] / SIM.DNF) * (h / 2 - pad);
+      const y = h / 2 - (hist[i] / OFFROAD_E) * (h / 2 - pad);
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
@@ -302,7 +310,7 @@ export default function PidGame() {
             ? "#5bc98a"
             : "#52d6ce";
       ctx.fillStyle = col;
-      roundRect(ctx, -9, -6, 18, 12, 3);
+      roundRect(ctx, -CAR.LEN / 2, -CAR.WID / 2, CAR.LEN, CAR.WID, CAR.CORNER);
       ctx.fill();
       ctx.fillStyle = "rgba(6,20,18,.55)";
       roundRect(ctx, 3, -4, 5, 8, 1.5);
@@ -655,7 +663,7 @@ export default function PidGame() {
           <div className="spark">
             <div className="spark-top">
               <span>오차 추이 e(t)</span>
-              <span>최근 7초 · 점선 = 이탈 한계 ±{SIM.DNF}px</span>
+              <span>최근 7초 · 점선 = 이탈 한계 근사 ±{OFFROAD_E}px</span>
             </div>
             <canvas className="spark-cv" ref={sparkRef} />
           </div>
