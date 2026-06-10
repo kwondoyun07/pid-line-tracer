@@ -93,6 +93,23 @@ const CURB_ZONES: Zone[] = (() => {
     });
 })();
 
+// ── 아스팔트 미세 노이즈 타일 ─────────────────────────────────
+// 시각 전용이므로 Math.random 을 써도 물리 결정성과 무관하다.
+function makeNoiseTile(): HTMLCanvasElement {
+  const tile = document.createElement("canvas");
+  tile.width = 96;
+  tile.height = 96;
+  const tctx = tile.getContext("2d")!;
+  const img = tctx.createImageData(96, 96);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = Math.round(255 * Math.random());
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    img.data[i + 3] = Math.random() < 0.5 ? 0 : 14; // 알파 낮은 점묘
+  }
+  tctx.putImageData(img, 0, 0);
+  return tile;
+}
+
 export default function PidGame() {
   // ── React state (UI 표시용) ──────────────────────────────────
   const [gains, setGains] = useState<Gains>({ ...DEFAULT_GAINS });
@@ -126,6 +143,8 @@ export default function PidGame() {
   const sparkRef = useRef<HTMLCanvasElement>(null);
   const sparkCtxRef = useRef<CanvasRenderingContext2D | null>(null);
   const eHistRef = useRef<number[]>([]);
+  // 정적 트랙 레이어(도로·연석·중심선·출발선) — 마운트 시 1회 렌더
+  const trackLayerRef = useRef<HTMLCanvasElement | null>(null);
   // PID 항별 미터
   const mPFill = useRef<HTMLDivElement>(null);
   const mIFill = useRef<HTMLDivElement>(null);
@@ -259,12 +278,12 @@ export default function PidGame() {
     const cy = C[0][1];
     const hw = ROAD_WIDTH / 2;
     const rows = 2;
-    const cols = 6;
+    const cols = 8;
     const sw = (hw * 2) / cols;
-    const sh = 6;
+    const sh = 7;
     for (let r = 0; r < rows; r++) {
       for (let cc = 0; cc < cols; cc++) {
-        ctx.fillStyle = (r + cc) % 2 === 0 ? "#eaf0f6" : "#11171f";
+        ctx.fillStyle = (r + cc) % 2 === 0 ? "#f2f7fb" : "#0d141c";
         const off = -hw + cc * sw;
         const dlt = (r - 0.5) * sh;
         const px = cx + nx * off + tx * dlt;
@@ -352,6 +371,60 @@ export default function PidGame() {
     ctx.lineCap = "round";
   }, []);
 
+  // 정적 트랙을 오프스크린에 1회 렌더. 매 프레임 shadowBlur 비용을 피하고
+  // draw() 는 drawImage 한 번으로 도로를 합성한다.
+  const buildTrackLayer = useCallback(
+    (dpr: number) => {
+      const layer = document.createElement("canvas");
+      layer.width = FIELD.w * dpr;
+      layer.height = FIELD.h * dpr;
+      const ctx = layer.getContext("2d")!;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      // 도로 외곽 글로우(정적 레이어이므로 shadowBlur 1회 비용만 든다)
+      ctx.save();
+      ctx.shadowColor = "rgba(82, 214, 206, 0.28)";
+      ctx.shadowBlur = 22;
+      ctx.strokeStyle = "rgba(18, 26, 34, 0.9)";
+      ctx.lineWidth = ROAD_WIDTH + 6;
+      tracePath(ctx);
+      ctx.stroke();
+      ctx.restore();
+      // 도로 본체(이중 스트로크)
+      ctx.strokeStyle = "#28323f";
+      ctx.lineWidth = ROAD_WIDTH;
+      tracePath(ctx);
+      ctx.stroke();
+      ctx.strokeStyle = "#323d4b";
+      ctx.lineWidth = ROAD_WIDTH - 8;
+      tracePath(ctx);
+      ctx.stroke();
+      // 아스팔트 노이즈: 지금까지 그린 픽셀(도로) 위에만 합성
+      const pat = ctx.createPattern(makeNoiseTile(), "repeat");
+      if (pat) {
+        ctx.save();
+        ctx.globalCompositeOperation = "source-atop";
+        ctx.fillStyle = pat;
+        ctx.fillRect(0, 0, FIELD.w, FIELD.h);
+        ctx.restore();
+      }
+      // 타이트 코너 연석
+      drawCurbs(ctx);
+      // 따라갈 중심선
+      ctx.strokeStyle = "#e0982e";
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([12, 12]);
+      tracePath(ctx);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // 출발/도착선
+      drawStartLine(ctx);
+      trackLayerRef.current = layer;
+    },
+    [tracePath, drawCurbs, drawStartLine],
+  );
+
   const draw = useCallback(() => {
     const ctx = ctxRef.current;
     const car = carRef.current;
@@ -359,26 +432,9 @@ export default function PidGame() {
     ctx.clearRect(0, 0, FIELD.w, FIELD.h);
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    // 도로
-    ctx.strokeStyle = "#28323f";
-    ctx.lineWidth = ROAD_WIDTH;
-    tracePath(ctx);
-    ctx.stroke();
-    ctx.strokeStyle = "#323d4b";
-    ctx.lineWidth = ROAD_WIDTH - 8;
-    tracePath(ctx);
-    ctx.stroke();
-    // 타이트 코너 연석
-    drawCurbs(ctx);
-    // 따라갈 중심선
-    ctx.strokeStyle = "#e0982e";
-    ctx.lineWidth = 2.4;
-    ctx.setLineDash([12, 12]);
-    tracePath(ctx);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    // 출발/도착선
-    drawStartLine(ctx);
+    // 정적 트랙 레이어
+    const layer = trackLayerRef.current;
+    if (layer) ctx.drawImage(layer, 0, 0, FIELD.w, FIELD.h);
     // 베스트 랩 고스트 라인
     const bt = bestTrailRef.current;
     if (bt.length > 1) {
@@ -418,7 +474,7 @@ export default function PidGame() {
       ctx.arc(car.x, car.y, r + 5, 0, Math.PI * 2);
       ctx.stroke();
     }
-  }, [tracePath, drawStartLine, drawCar, drawCurbs]);
+  }, [drawCar]);
 
   // ── 기록 제출 ────────────────────────────────────────────────
   const submitScore = useCallback(async (t: number) => {
@@ -609,6 +665,7 @@ export default function PidGame() {
     cv.height = FIELD.h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctxRef.current = ctx;
+    buildTrackLayer(dpr);
     const sc = sparkRef.current;
     if (sc) {
       const sctx = sc.getContext("2d");
