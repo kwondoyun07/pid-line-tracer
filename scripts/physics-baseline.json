@@ -1,0 +1,38 @@
+[
+  {
+    "label": "preset:P만 (약)",
+    "state": "dnf",
+    "t": 2.73,
+    "prog": 89
+  },
+  {
+    "label": "preset:P만 (강·진동)",
+    "state": "finish",
+    "t": 18.32,
+    "prog": 1080
+  },
+  {
+    "label": "preset:PD (안정)",
+    "state": "finish",
+    "t": 10.1,
+    "prog": 1080
+  },
+  {
+    "label": "preset:PID (질주)",
+    "state": "finish",
+    "t": 9.73,
+    "prog": 1080
+  },
+  {
+    "label": "seed:데모봇 (잘 튜닝된 PID)",
+    "state": "finish",
+    "t": 9.73,
+    "prog": 1080
+  },
+  {
+    "label": "seed:P만 사용한 봇",
+    "state": "finish",
+    "t": 18.32,
+    "prog": 1080
+  }
+]

@@ -29,3 +29,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 물리 회귀 하니스 / 스크린샷 산출물
+/.physics-tmp
+/.shots
