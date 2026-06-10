@@ -24,7 +24,16 @@ interface Status {
   kind: StatusKind;
 }
 
-const fmt3 = (x: number) => (Math.round(x * 1000) / 1000).toFixed(3);
+// 게인 표기: 소수 최대 4자리(0.0001 격자), 트레일링 0 제거.
+const fmtVal = (x: number) => String(Math.round(x * 10000) / 10000);
+// 숫자 입력 커밋 시 도메인으로 정규화: min/max 클램프 + step 격자 스냅.
+const snapTo = (
+  x: number,
+  r: { min: number; max: number; step: number },
+): number => {
+  const s = Math.round((x - r.min) / r.step) * r.step + r.min;
+  return Math.min(r.max, Math.max(r.min, Math.round(s * 10000) / 10000));
+};
 const pct = (v: number, min: number, max: number) =>
   `${((v - min) / (max - min)) * 100}%`;
 
@@ -678,7 +687,6 @@ export default function PidGame() {
               sub="현재 오차"
               value={gains.kp}
               range={RANGES.kp}
-              display={fmt3(gains.kp)}
               onChange={onSlide("kp")}
             />
             <Slider
@@ -686,7 +694,6 @@ export default function PidGame() {
               sub="누적 오차"
               value={gains.ki}
               range={RANGES.ki}
-              display={fmt3(gains.ki)}
               onChange={onSlide("ki")}
             />
             <Slider
@@ -694,7 +701,6 @@ export default function PidGame() {
               sub="오차 추세"
               value={gains.kd}
               range={RANGES.kd}
-              display={fmt3(gains.kd)}
               onChange={onSlide("kd")}
             />
             <Slider
@@ -702,7 +708,6 @@ export default function PidGame() {
               sub="px/s"
               value={gains.v}
               range={RANGES.v}
-              display={`${Math.round(gains.v)} px/s`}
               onChange={onSlide("v")}
             />
           </div>
@@ -828,8 +833,8 @@ export default function PidGame() {
                   <span className="who">
                     <span className="nm">{esc(e.name)}</span>
                     <span className="gn">
-                      Kp {fmt3(e.kp)} · Ki {fmt3(e.ki)} · Kd {fmt3(e.kd)} · v{" "}
-                      {e.v}
+                      Kp {fmtVal(e.kp)} · Ki {fmtVal(e.ki)} · Kd {fmtVal(e.kd)}{" "}
+                      · v {e.v}
                     </span>
                   </span>
                   <span className="tm">
@@ -857,23 +862,29 @@ export default function PidGame() {
   );
 }
 
-// ── 슬라이더 소형 컴포넌트 ─────────────────────────────────────
+// ── 슬라이더 소형 컴포넌트 (드래그 + 숫자 직접 입력) ───────────
 function Slider({
   name,
   sub,
   value,
   range,
-  display,
   onChange,
 }: {
   name: string;
   sub: string;
   value: number;
   range: { min: number; max: number; step: number };
-  display: string;
   onChange: (v: number) => void;
 }) {
   const fill = pct(value, range.min, range.max);
+  // 타이핑 중간 상태("0.", 빈 칸)를 허용하기 위한 draft. null 이면 외부 값 표시.
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    setDraft(null); // 파싱 불가/범위 밖 입력은 직전 값 표시로 복원
+    const x = parseFloat(draft);
+    if (Number.isFinite(x)) onChange(snapTo(x, range));
+  };
   return (
     <div className="slider">
       <div className="slabel">
@@ -881,7 +892,20 @@ function Slider({
           {name}
           <span className="sub">{sub}</span>
         </span>
-        <span className="val">{display}</span>
+        <input
+          className="val"
+          type="number"
+          min={range.min}
+          max={range.max}
+          step={range.step}
+          value={draft ?? fmtVal(value)}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          }}
+          aria-label={`${name} 직접 입력`}
+        />
       </div>
       <input
         type="range"
@@ -890,7 +914,10 @@ function Slider({
         step={range.step}
         value={value}
         style={{ ["--fill" as string]: fill } as React.CSSProperties}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
+        onChange={(e) => {
+          setDraft(null);
+          onChange(parseFloat(e.target.value));
+        }}
         aria-label={name}
       />
     </div>

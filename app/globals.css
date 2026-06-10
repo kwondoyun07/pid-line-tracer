@@ -410,6 +410,25 @@ canvas#track {
   font-family: var(--mono);
   font-size: 13px;
   color: var(--cyan);
+  width: 88px;
+  text-align: right;
+  background: rgba(82, 214, 206, 0.06);
+  border: 1px solid rgba(82, 214, 206, 0.18);
+  border-radius: 6px;
+  padding: 2px 6px;
+  outline: none;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.slider .val:focus {
+  border-color: rgba(82, 214, 206, 0.55);
+  background: rgba(82, 214, 206, 0.1);
+}
+/* 네이티브 스핀 버튼 숨김(스텝이 0.0001이라 실용성 없음) */
+.slider .val::-webkit-outer-spin-button,
+.slider .val::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 input[type="range"] {

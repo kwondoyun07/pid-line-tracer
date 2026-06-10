@@ -24,12 +24,13 @@ export interface ScoreInput {
   t: number;
 }
 
-// 슬라이더 도메인(클라이언트 UI 와 서버 검증이 동일 값을 공유).
+// 슬라이더·숫자 입력 도메인(클라이언트 UI 와 서버 검증이 동일 값을 공유).
+// 게인은 0.0001 단위 미세 조정, v 는 1px/s 단위.
 export const RANGES = {
-  kp: { min: 0, max: 1, step: 0.01 },
-  ki: { min: 0, max: 0.2, step: 0.005 },
-  kd: { min: 0, max: 0.5, step: 0.005 },
-  v: { min: 60, max: 400, step: 5 },
+  kp: { min: 0, max: 1, step: 0.0001 },
+  ki: { min: 0, max: 0.2, step: 0.0001 },
+  kd: { min: 0, max: 0.5, step: 0.0001 },
+  v: { min: 60, max: 400, step: 1 },
 } as const;
 
 export const DEFAULT_GAINS = { kp: 0.35, ki: 0.02, kd: 0.15, v: 250 };
@@ -77,9 +78,10 @@ export function sanitizeScore(input: unknown): ScoreInput | null {
   if (ki < RANGES.ki.min || ki > RANGES.ki.max + 0.8) return null;
   if (kd < RANGES.kd.min || kd > RANGES.kd.max + 1.5) return null;
   if (v < RANGES.v.min - 20 || v > RANGES.v.max + 80) return null;
-  // 고정 게인 기준 전역 최속 랩은 9.467s(헤드리스 전수 스위프로 확인)지만,
-  // 주행 중 슬라이더 조정(게인 스케줄링)으로는 그보다 빠른 정당한 기록이
-  // 가능하다. 따라서 하한은 경로 길이 기반 물리 한계로만 둔다:
+  // 고정 게인 기준 전역 최속 랩은 9.45s(0.0001 게인·1px/s 격자까지 내려간
+  // 헤드리스 다단 스위프로 확인, v=278~279 · v≥281 완주 불가)지만, 주행 중
+  // 슬라이더 조정(게인 스케줄링)으로는 그보다 빠른 정당한 기록이 가능하다.
+  // 따라서 하한은 경로 길이 기반 물리 한계로만 둔다:
   // 트랙 길이(≈2491px) ÷ 최대 속도 400px/s ≈ 6.2s, 코너 컷 감안 5.5s.
   if (t < 5.5 || t > SIM.MAXT + 0.5) return null;
 
