@@ -9,11 +9,9 @@ export default function Page() {
           가장 빠르게 <span className="accent">선</span>을 따라가세요
         </h1>
         <p className="lede">
-          가상 RC카가 점선을 따라 한 바퀴를 돕니다. 조향은 전방 센서의 횡방향
-          오차를 <strong>P · I · D</strong> 로 보정해 결정됩니다. 코스에는
-          고속 구간과 시케인·헤어핀(연석 표시 구간)이 섞여 있어, 속도를
-          올릴수록 더 정교한 튜닝이 필요합니다 — 보정이 부족하면 코스를
-          벗어나고(DNF), 잘 다듬을수록 더 높은 속도를 견딥니다.
+          <strong>Kp · Ki · Kd</strong> 와 속도를 바꿔가며 RC카로 코스를
+          완주하세요. 보정이 부족하면 코너에서 이탈(DNF), 잘 다듬을수록 더
+          빠르게 달립니다.
         </p>
       </header>
 
