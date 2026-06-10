@@ -21,6 +21,14 @@
   --good: #5bc98a;
   --danger: #e5544b;
 
+  /* P/I/D 항별 색 — 슬라이더·미터·스파크라인·리더보드 칩이 공유한다.
+     색만으로 항의 역할을 따라가게 하는 것이 목적(발표 교육 효과).
+     캔버스 코드(PidGame.tsx 의 TERM_RGB)와 값이 동기화되어야 한다. */
+  --p-color: #52d6ce;
+  --i-color: #e0982e;
+  --d-color: #a78bfa;
+  --v-color: #c7d3dd; /* 속도 v — 물리 항이 아니므로 무채색 */
+
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --sans: "IBM Plex Sans KR", system-ui, -apple-system, "Segoe UI", Roboto,
     sans-serif;
@@ -313,6 +321,15 @@ canvas#track {
 .meter.sum .ml {
   color: var(--ink);
 }
+.meter .ml.p {
+  color: var(--p-color);
+}
+.meter .ml.i {
+  color: var(--i-color);
+}
+.meter .ml.d {
+  color: var(--d-color);
+}
 .mrail {
   position: relative;
   height: 8px;
@@ -338,13 +355,13 @@ canvas#track {
   border-radius: 2px;
 }
 .mfill.p {
-  background: var(--cyan);
+  background: var(--p-color);
 }
 .mfill.i {
-  background: var(--amber);
+  background: var(--i-color);
 }
 .mfill.d {
-  background: #9d7bd8;
+  background: var(--d-color);
 }
 .mfill.u {
   background: var(--good);
@@ -406,14 +423,17 @@ canvas#track {
   font-size: 11px;
   letter-spacing: 0.03em;
 }
+.slider {
+  --accent: var(--cyan);
+}
 .slider .val {
   font-family: var(--mono);
   font-size: 13px;
-  color: var(--cyan);
+  color: var(--accent);
   width: 88px;
   text-align: right;
-  background: rgba(82, 214, 206, 0.06);
-  border: 1px solid rgba(82, 214, 206, 0.18);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
   border-radius: 6px;
   padding: 2px 6px;
   outline: none;
@@ -421,8 +441,8 @@ canvas#track {
   appearance: textfield;
 }
 .slider .val:focus {
-  border-color: rgba(82, 214, 206, 0.55);
-  background: rgba(82, 214, 206, 0.1);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 /* 네이티브 스핀 버튼 숨김(스텝이 0.0001이라 실용성 없음) */
 .slider .val::-webkit-outer-spin-button,
@@ -439,8 +459,8 @@ input[type="range"] {
   border-radius: 999px;
   background: linear-gradient(
     90deg,
-    var(--teal) 0%,
-    var(--teal) var(--fill, 40%),
+    var(--accent) 0%,
+    var(--accent) var(--fill, 40%),
     var(--line) var(--fill, 40%),
     var(--line) 100%
   );
@@ -454,18 +474,18 @@ input[type="range"]::-webkit-slider-thumb {
   height: 16px;
   border-radius: 50%;
   background: var(--ink);
-  border: 3px solid var(--teal-br);
-  box-shadow: 0 0 0 3px rgba(25, 167, 180, 0.15);
+  border: 3px solid var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 input[type="range"]::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border-radius: 50%;
   background: var(--ink);
-  border: 3px solid var(--teal-br);
+  border: 3px solid var(--accent);
 }
 input[type="range"]:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px rgba(82, 214, 206, 0.4);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 /* presets */

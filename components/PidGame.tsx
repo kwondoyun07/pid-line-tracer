@@ -687,6 +687,7 @@ export default function PidGame() {
               sub="현재 오차"
               value={gains.kp}
               range={RANGES.kp}
+              accent="var(--p-color)"
               onChange={onSlide("kp")}
             />
             <Slider
@@ -694,6 +695,7 @@ export default function PidGame() {
               sub="누적 오차"
               value={gains.ki}
               range={RANGES.ki}
+              accent="var(--i-color)"
               onChange={onSlide("ki")}
             />
             <Slider
@@ -701,6 +703,7 @@ export default function PidGame() {
               sub="오차 추세"
               value={gains.kd}
               range={RANGES.kd}
+              accent="var(--d-color)"
               onChange={onSlide("kd")}
             />
             <Slider
@@ -708,6 +711,7 @@ export default function PidGame() {
               sub="px/s"
               value={gains.v}
               range={RANGES.v}
+              accent="var(--v-color)"
               onChange={onSlide("v")}
             />
           </div>
@@ -715,7 +719,7 @@ export default function PidGame() {
           <h2>조향 명령 분해</h2>
           <div className="meters">
             <div className="meter">
-              <span className="ml">P</span>
+              <span className="ml p">P</span>
               <div className="mrail">
                 <div className="mcenter" />
                 <div className="mfill p" ref={mPFill} />
@@ -725,7 +729,7 @@ export default function PidGame() {
               </span>
             </div>
             <div className="meter">
-              <span className="ml">I</span>
+              <span className="ml i">I</span>
               <div className="mrail">
                 <div className="mcenter" />
                 <div className="mfill i" ref={mIFill} />
@@ -735,7 +739,7 @@ export default function PidGame() {
               </span>
             </div>
             <div className="meter">
-              <span className="ml">D</span>
+              <span className="ml d">D</span>
               <div className="mrail">
                 <div className="mcenter" />
                 <div className="mfill d" ref={mDFill} />
@@ -868,12 +872,14 @@ function Slider({
   sub,
   value,
   range,
+  accent,
   onChange,
 }: {
   name: string;
   sub: string;
   value: number;
   range: { min: number; max: number; step: number };
+  accent: string; // CSS 색 표현식 (예: "var(--p-color)")
   onChange: (v: number) => void;
 }) {
   const fill = pct(value, range.min, range.max);
@@ -886,7 +892,10 @@ function Slider({
     if (Number.isFinite(x)) onChange(snapTo(x, range));
   };
   return (
-    <div className="slider">
+    <div
+      className="slider"
+      style={{ ["--accent" as string]: accent } as React.CSSProperties}
+    >
       <div className="slabel">
         <span className="k">
           {name}
