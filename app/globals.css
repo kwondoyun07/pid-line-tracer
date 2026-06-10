@@ -134,18 +134,8 @@ h1.title {
 }
 
 .panel {
-  /* 이중 배경: 안쪽은 패널색, 보더 영역만 대각 그라디언트(저비용 유리감) */
-  background:
-    linear-gradient(var(--panel), var(--panel)) padding-box,
-    linear-gradient(
-        165deg,
-        rgba(82, 214, 206, 0.22),
-        var(--line) 30%,
-        var(--line) 70%,
-        rgba(167, 139, 250, 0.18)
-      )
-      border-box;
-  border: 1px solid transparent;
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow:
     inset 0 1px 0 rgba(231, 238, 244, 0.045),

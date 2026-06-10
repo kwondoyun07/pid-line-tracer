@@ -125,6 +125,20 @@ export async function addScore(input: ScoreInput): Promise<ScoreRow> {
   if (isPersistent) {
     await ensureInit();
     const db = getClient();
+    const existing = await db.execute({
+      sql: `SELECT id, t FROM scores WHERE name = ? AND seed = 0 LIMIT 1`,
+      args: [row.name],
+    });
+    if (existing.rows.length > 0) {
+      const existingT = Number(existing.rows[0].t);
+      if (existingT <= row.t) {
+        return { ...row, id: String(existing.rows[0].id), t: existingT };
+      }
+      await db.execute({
+        sql: `DELETE FROM scores WHERE id = ?`,
+        args: [existing.rows[0].id],
+      });
+    }
     await db.execute({
       sql: `INSERT INTO scores (id, name, kp, ki, kd, v, t, seed, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
@@ -133,6 +147,11 @@ export async function addScore(input: ScoreInput): Promise<ScoreRow> {
     return row;
   }
 
+  const existingIdx = memory.findIndex((r) => !r.seed && r.name === row.name);
+  if (existingIdx >= 0) {
+    if (memory[existingIdx].t <= row.t) return memory[existingIdx];
+    memory.splice(existingIdx, 1);
+  }
   memory.push(row);
   return row;
 }

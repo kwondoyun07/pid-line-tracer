@@ -27,9 +27,9 @@ export interface ScoreInput {
 // 슬라이더·숫자 입력 도메인(클라이언트 UI 와 서버 검증이 동일 값을 공유).
 // 게인은 0.0001 단위 미세 조정, v 는 1px/s 단위.
 export const RANGES = {
-  kp: { min: 0, max: 1, step: 0.0001 },
-  ki: { min: 0, max: 0.2, step: 0.0001 },
-  kd: { min: 0, max: 0.5, step: 0.0001 },
+  kp: { min: 0, max: 1, step: 0.01 },
+  ki: { min: 0, max: 0.2, step: 0.01 },
+  kd: { min: 0, max: 0.5, step: 0.01 },
   v: { min: 60, max: 400, step: 1 },
 } as const;
 
@@ -95,6 +95,6 @@ export function sanitizeScore(input: unknown): ScoreInput | null {
     ki,
     kd,
     v: Math.round(v),
-    t: Math.round(t * 100) / 100,
+    t: Math.round(t * 1000) / 1000,
   };
 }

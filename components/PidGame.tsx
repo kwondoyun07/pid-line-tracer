@@ -36,16 +36,33 @@ interface Particle {
   color: string;
 }
 
-// 게인 표기: 소수 최대 4자리(0.0001 격자), 트레일링 0 제거.
-const fmtVal = (x: number) => String(Math.round(x * 10000) / 10000);
+// 게인 표기: 소수 최대 2자리, 트레일링 0 제거.
+const fmtVal = (x: number) => String(Math.round(x * 100) / 100);
 // 숫자 입력 커밋 시 도메인으로 정규화: min/max 클램프 + step 격자 스냅.
 const snapTo = (
   x: number,
   r: { min: number; max: number; step: number },
 ): number => {
   const s = Math.round((x - r.min) / r.step) * r.step + r.min;
-  return Math.min(r.max, Math.max(r.min, Math.round(s * 10000) / 10000));
+  return Math.min(r.max, Math.max(r.min, Math.round(s * 100) / 100));
 };
+
+// ── 쿠키 기반 드라이버 닉네임 ────────────────────────────────────
+const DRIVER_ADJ = ["붉은", "푸른", "하얀", "검은", "은빛", "금빛", "보랏빛", "청록빛"];
+const DRIVER_NOUN = ["여우", "독수리", "표범", "상어", "늑대", "용", "매", "팬서"];
+function randomDriverName(): string {
+  const adj = DRIVER_ADJ[Math.floor(Math.random() * DRIVER_ADJ.length)];
+  const noun = DRIVER_NOUN[Math.floor(Math.random() * DRIVER_NOUN.length)];
+  return `${adj} ${noun}`;
+}
+function getCookie(name: string): string | null {
+  const m = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+  return m ? decodeURIComponent(m[2]) : null;
+}
+function setCookie(name: string, value: string) {
+  const exp = new Date(Date.now() + 365 * 864e5).toUTCString();
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${exp}; path=/; SameSite=Lax`;
+}
 const pct = (v: number, min: number, max: number) =>
   `${((v - min) / (max - min)) * 100}%`;
 
@@ -230,9 +247,20 @@ export default function PidGame() {
   const mUVal = useRef<HTMLSpanElement>(null);
   const satRef = useRef<HTMLParagraphElement>(null);
 
-  // 최신 name 을 ref 에 반영(제출 시 stale 방지)
+  // 마운트 시 쿠키에서 드라이버 닉네임 복원 (없으면 랜덤 생성 후 저장)
+  useEffect(() => {
+    let saved = getCookie("pid_driver");
+    if (!saved) {
+      saved = randomDriverName();
+      setCookie("pid_driver", saved);
+    }
+    setName(saved);
+  }, []);
+
+  // 이름 변경 시 쿠키 갱신 + ref 동기화(제출 시 stale 방지)
   useEffect(() => {
     nameRef.current = name;
+    if (name) setCookie("pid_driver", name);
   }, [name]);
 
   // ── 오차 막대 ────────────────────────────────────────────────
@@ -429,32 +457,17 @@ export default function PidGame() {
 
   const drawCar = useCallback(
     (ctx: CanvasRenderingContext2D, car: Car) => {
-      ctx.save();
-      ctx.translate(car.x, car.y);
-      ctx.rotate(car.th);
-      // 전방 주시 센서
-      ctx.fillStyle = "rgba(224,152,46,.9)";
-      ctx.beginPath();
-      ctx.arc(SIM.LOOK, 0, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(224,152,46,.35)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(SIM.LOOK, 0);
-      ctx.stroke();
-      // 차체
       const col =
         car.state === "dnf"
           ? "#e5544b"
           : car.state === "finish"
             ? "#5bc98a"
             : "#52d6ce";
+      ctx.save();
+      ctx.translate(car.x, car.y);
+      ctx.rotate(car.th);
       ctx.fillStyle = col;
       roundRect(ctx, -CAR.LEN / 2, -CAR.WID / 2, CAR.LEN, CAR.WID, CAR.CORNER);
-      ctx.fill();
-      ctx.fillStyle = "rgba(6,20,18,.55)";
-      roundRect(ctx, 3, -4, 5, 8, 1.5);
       ctx.fill();
       ctx.restore();
     },
@@ -495,15 +508,6 @@ export default function PidGame() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
-      // 도로 외곽 글로우(정적 레이어이므로 shadowBlur 1회 비용만 든다)
-      ctx.save();
-      ctx.shadowColor = "rgba(82, 214, 206, 0.28)";
-      ctx.shadowBlur = 22;
-      ctx.strokeStyle = "rgba(18, 26, 34, 0.9)";
-      ctx.lineWidth = ROAD_WIDTH + 6;
-      tracePath(ctx);
-      ctx.stroke();
-      ctx.restore();
       // 도로 본체(이중 스트로크)
       ctx.strokeStyle = "#28323f";
       ctx.lineWidth = ROAD_WIDTH;
@@ -692,7 +696,7 @@ export default function PidGame() {
           fxAfter(950, () => setPulse(false));
         }
         setStatus({
-          label: `완주 · ${car.t.toFixed(2)}s${isBest ? " · 베스트!" : ""}`,
+          label: `완주 · ${car.t.toFixed(3)}s${isBest ? " · 베스트!" : ""}`,
           kind: "fin",
         });
         updateErr(0);
@@ -758,7 +762,7 @@ export default function PidGame() {
         if (termHistRef.current.length > SPARK_CAP) termHistRef.current.shift();
         accRef.current -= SIM.DT;
       }
-      if (clockRef.current) clockRef.current.textContent = car.t.toFixed(2);
+      if (clockRef.current) clockRef.current.textContent = car.t.toFixed(3);
       if (progRef.current)
         progRef.current.textContent = String(
           Math.min(100, Math.floor((car.prog / N) * 100)),
@@ -967,7 +971,7 @@ export default function PidGame() {
                 진행 <b ref={progRef}>0</b>%
               </span>
               {bestT !== null && (
-                <span className="chip best">베스트 {bestT.toFixed(2)}s</span>
+                <span className="chip best">베스트 {bestT.toFixed(3)}s</span>
               )}
             </div>
             {flash && <div className="finish-flash" />}
@@ -1175,7 +1179,7 @@ export default function PidGame() {
                     </span>
                   </span>
                   <span className="tm">
-                    {e.t.toFixed(2)}
+                    {e.t.toFixed(3)}
                     <span className="u">s</span>
                   </span>
                 </li>
