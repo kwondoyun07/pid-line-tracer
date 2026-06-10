@@ -24,6 +24,18 @@ interface Status {
   kind: StatusKind;
 }
 
+// 이펙트 파티클(DNF 파편 / 완주 컨페티 공용)
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number; // 경과(s)
+  max: number; // 수명(s)
+  size: number;
+  color: string;
+}
+
 // 게인 표기: 소수 최대 4자리(0.0001 격자), 트레일링 0 제거.
 const fmtVal = (x: number) => String(Math.round(x * 10000) / 10000);
 // 숫자 입력 커밋 시 도메인으로 정규화: min/max 클램프 + step 격자 스냅.
@@ -123,6 +135,9 @@ export default function PidGame() {
   const [submitting, setSubmitting] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [bestT, setBestT] = useState<number | null>(null);
+  const [shake, setShake] = useState(false);
+  const [flash, setFlash] = useState(false);
+  const [pulse, setPulse] = useState(false);
 
   // ── refs (애니메이션 루프가 최신값을 읽기 위함) ───────────────
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -150,6 +165,12 @@ export default function PidGame() {
   // 스키드 마크 누적 레이어(랩 동안 잔존, 리셋 시 클리어)
   const skidLayerRef = useRef<HTMLCanvasElement | null>(null);
   const skidCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+  // 이펙트 파티클: 메인 루프 종료 후 별도 rAF(~1초)로 굴린다
+  const particlesRef = useRef<Particle[]>([]);
+  const fxRafRef = useRef<number | null>(null);
+  const fxLastRef = useRef(0);
+  const fxTimersRef = useRef<number[]>([]);
+  const dnfBlinkRef = useRef(0); // DNF 차량 점멸 누적 시간(s)
   // PID 항별 미터
   const mPFill = useRef<HTMLDivElement>(null);
   const mIFill = useRef<HTMLDivElement>(null);
@@ -220,6 +241,28 @@ export default function PidGame() {
       }
     },
     [setMeter],
+  );
+
+  // 파티클 생성: 사방 + 위쪽 약간으로 흩어진다(시각 전용 난수)
+  const spawnParticles = useCallback(
+    (x: number, y: number, colors: string[], n: number) => {
+      const ps = particlesRef.current;
+      for (let i = 0; i < n; i++) {
+        const a = (Math.PI * 2 * i) / n + Math.random() * 0.9;
+        const sp = 90 + Math.random() * 200;
+        ps.push({
+          x,
+          y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - 60,
+          life: 0,
+          max: 0.7 + Math.random() * 0.4,
+          size: 2 + Math.random() * 3,
+          color: colors[i % colors.length],
+        });
+      }
+    },
+    [],
   );
 
   // ── 오차 스파크라인 ──────────────────────────────────────────
@@ -471,7 +514,14 @@ export default function PidGame() {
         ctx.stroke();
       }
     }
-    if (car) drawCar(ctx, car);
+    if (car) {
+      // DNF 직후 1초간 점멸(이펙트 루프가 도는 동안 8Hz 토글)
+      const blinkOff =
+        car.state === "dnf" &&
+        fxRafRef.current !== null &&
+        Math.floor(dnfBlinkRef.current * 8) % 2 === 1;
+      if (!blinkOff) drawCar(ctx, car);
+    }
     // DNF 지점 표시
     if (car && car.state === "dnf") {
       ctx.strokeStyle = "#e5544b";
@@ -487,7 +537,39 @@ export default function PidGame() {
       ctx.arc(car.x, car.y, r + 5, 0, Math.PI * 2);
       ctx.stroke();
     }
+    // 이펙트 파티클
+    for (const p of particlesRef.current) {
+      ctx.globalAlpha = Math.max(0, 1 - p.life / p.max);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
   }, [drawCar]);
+
+  // 주행 종료 후 파티클이 모두 사라질 때까지만 도는 보조 루프
+  const fxLoop = useCallback(
+    (ts: number) => {
+      if (fxLastRef.current === 0) fxLastRef.current = ts;
+      const dt = Math.min(0.05, (ts - fxLastRef.current) / 1000);
+      fxLastRef.current = ts;
+      for (const p of particlesRef.current) {
+        p.life += dt;
+        p.vy += 420 * dt; // 중력
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+      particlesRef.current = particlesRef.current.filter((p) => p.life < p.max);
+      dnfBlinkRef.current += dt;
+      draw();
+      if (particlesRef.current.length > 0) {
+        fxRafRef.current = requestAnimationFrame(fxLoop);
+      } else {
+        fxRafRef.current = null;
+        draw(); // 점멸 종료 상태로 최종 프레임 정리
+      }
+    },
+    [draw],
+  );
 
   // ── 기록 제출 ────────────────────────────────────────────────
   const submitScore = useCallback(async (t: number) => {
@@ -526,6 +608,14 @@ export default function PidGame() {
   // ── 루프 ─────────────────────────────────────────────────────
   const finishRun = useCallback(
     (car: Car) => {
+      const fxAfter = (ms: number, fn: () => void) =>
+        fxTimersRef.current.push(window.setTimeout(fn, ms));
+      const startFx = () => {
+        fxLastRef.current = 0;
+        dnfBlinkRef.current = 0;
+        if (fxRafRef.current) cancelAnimationFrame(fxRafRef.current);
+        fxRafRef.current = requestAnimationFrame(fxLoop);
+      };
       if (car.state === "finish") {
         const isBest =
           bestTRef.current === null || car.t < bestTRef.current;
@@ -533,22 +623,32 @@ export default function PidGame() {
           bestTRef.current = car.t;
           setBestT(car.t);
           bestTrailRef.current = fullTrailRef.current.slice();
+          setPulse(true);
+          fxAfter(950, () => setPulse(false));
         }
         setStatus({
           label: `완주 · ${car.t.toFixed(2)}s${isBest ? " · 베스트!" : ""}`,
           kind: "fin",
         });
         updateErr(0);
+        setFlash(true);
+        fxAfter(750, () => setFlash(false));
+        spawnParticles(car.x, car.y, ["#52d6ce", "#e0982e", "#eaf0f6"], 16);
+        startFx();
         void submitScore(car.t);
       } else if (car.state === "dnf") {
         setStatus({ label: "코스 이탈 · DNF", kind: "dnf" });
         if (errFillRef.current)
           errFillRef.current.style.background = "var(--danger)";
+        setShake(true);
+        fxAfter(450, () => setShake(false));
+        spawnParticles(car.x, car.y, ["#e5544b", "#93a6b3", "#52d6ce"], 11);
+        startFx();
       } else if (car.state === "timeout") {
         setStatus({ label: "시간 초과", kind: "dnf" });
       }
     },
-    [submitScore, updateErr],
+    [submitScore, updateErr, spawnParticles, fxLoop],
   );
 
   const loop = useCallback(
@@ -611,6 +711,16 @@ export default function PidGame() {
   );
 
   const reset = useCallback(() => {
+    if (fxRafRef.current) {
+      cancelAnimationFrame(fxRafRef.current);
+      fxRafRef.current = null;
+    }
+    particlesRef.current = [];
+    for (const id of fxTimersRef.current) clearTimeout(id);
+    fxTimersRef.current = [];
+    setShake(false);
+    setFlash(false);
+    setPulse(false);
     const car = makeCar();
     carRef.current = car;
     trailRef.current = [];
@@ -728,6 +838,8 @@ export default function PidGame() {
     void loadBoard();
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (fxRafRef.current) cancelAnimationFrame(fxRafRef.current);
+      for (const id of fxTimersRef.current) clearTimeout(id);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -740,10 +852,10 @@ export default function PidGame() {
       <section className="stage">
         {/* 트랙 */}
         <div className="panel track-card">
-          <div className="track-frame">
+          <div className={`track-frame${shake ? " shake" : ""}`}>
             <canvas id="track" ref={canvasRef} />
             <div className="hud">
-              <div className="clock">
+              <div className={`clock${pulse ? " pulse" : ""}`}>
                 <span ref={clockRef}>0.00</span>
                 <span className="unit">s</span>
               </div>
@@ -757,6 +869,7 @@ export default function PidGame() {
                 <span className="chip best">베스트 {bestT.toFixed(2)}s</span>
               )}
             </div>
+            {flash && <div className="finish-flash" />}
           </div>
 
           <div className="err">
