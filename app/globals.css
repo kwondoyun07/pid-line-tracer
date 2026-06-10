@@ -691,9 +691,6 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
     border-color 0.15s,
     box-shadow 0.15s;
 }
-.btn:active {
-  transform: translateY(1px);
-}
 .btn-go {
   background: var(--teal);
   color: #eafaff;
@@ -713,6 +710,9 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   border-color: var(--muted-d);
   color: var(--ink);
   transform: translateY(-1.5px);
+}
+.btn:active {
+  transform: translateY(1px);
 }
 
 /* ── leaderboard ────────────────────────────────────────────── */
@@ -916,6 +916,9 @@ li.fresh {
   .btn-go:hover,
   .btn-ghost:hover,
   .preset:hover {
+    transform: none;
+  }
+  input[type="range"]:hover::-webkit-slider-thumb {
     transform: none;
   }
 }
