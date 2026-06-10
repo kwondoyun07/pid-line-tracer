@@ -47,6 +47,12 @@ if (process.argv.includes("--write")) {
 
 const expected = JSON.parse(fs.readFileSync(BASELINE, "utf8"));
 let fail = false;
+if (expected.length !== results.length) {
+  console.log(
+    `FAIL 케이스 수 불일치: 기준 ${expected.length} vs 실행 ${results.length}`,
+  );
+  fail = true;
+}
 for (let i = 0; i < expected.length; i++) {
   const e = expected[i];
   const r = results[i];
