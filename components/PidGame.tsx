@@ -124,6 +124,47 @@ function makeNoiseTile(): HTMLCanvasElement {
   return tile;
 }
 
+// ── 프리셋 거동 미니 곡선 ─────────────────────────────────────
+// PRESETS 배열 순서와 1:1 매핑(이탈 발산 / 진동 / 안정 수렴 / 질주).
+// viewBox 44×20, y=10 이 목표선(중심선)이다.
+const PRESET_CURVES: { points: string; color: string }[] = [
+  { points: "0,10 7,8 14,13 21,5 28,17 35,1 42,19", color: "var(--danger)" },
+  {
+    points: "0,10 5,4 10,16 15,4 20,16 25,4 30,16 35,4 40,16 44,10",
+    color: "var(--i-color)",
+  },
+  {
+    points: "0,3 5,16 10,6 15,13 20,8.5 26,10.5 33,10 44,10",
+    color: "var(--p-color)",
+  },
+  { points: "0,12 8,10.2 18,10 30,10 44,10", color: "var(--good)" },
+];
+
+function PresetIcon({ idx }: { idx: number }) {
+  const c = PRESET_CURVES[idx] ?? PRESET_CURVES[0];
+  return (
+    <svg className="picon" viewBox="0 0 44 20" aria-hidden="true">
+      <line
+        x1="0"
+        y1="10"
+        x2="44"
+        y2="10"
+        stroke="var(--line)"
+        strokeWidth="1"
+        strokeDasharray="3 3"
+      />
+      <polyline
+        points={c.points}
+        fill="none"
+        stroke={c.color}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export default function PidGame() {
   // ── React state (UI 표시용) ──────────────────────────────────
   const [gains, setGains] = useState<Gains>({ ...DEFAULT_GAINS });
@@ -1024,15 +1065,18 @@ export default function PidGame() {
 
           <h2>프리셋</h2>
           <div className="presets">
-            {PRESETS.map((p) => (
+            {PRESETS.map((p, i) => (
               <button
                 key={p.label}
                 className="preset"
                 onClick={() => applyPreset(p)}
                 type="button"
               >
-                <span className="pl">{p.label}</span>
-                <span className="ph">{p.hint}</span>
+                <span className="ptxt">
+                  <span className="pl">{p.label}</span>
+                  <span className="ph">{p.hint}</span>
+                </span>
+                <PresetIcon idx={i} />
               </button>
             ))}
           </div>

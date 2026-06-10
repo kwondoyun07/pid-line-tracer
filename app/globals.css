@@ -611,6 +611,10 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   gap: 8px;
 }
 .preset {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  align-items: center;
+  gap: 8px;
   text-align: left;
   background: var(--panel-2);
   border: 1px solid var(--line);
@@ -645,6 +649,11 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   font-size: 11px;
   color: var(--muted-d);
   line-height: 1.35;
+}
+.preset .picon {
+  width: 44px;
+  height: 20px;
+  opacity: 0.9;
 }
 
 /* name + run controls */
