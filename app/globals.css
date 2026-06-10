@@ -311,6 +311,21 @@ canvas#track {
   color: var(--muted-d);
   margin-bottom: 6px;
 }
+.spark-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.spark-legend .lg {
+  display: inline-block;
+  width: 8px;
+  height: 3px;
+  border-radius: 2px;
+}
+.spark-legend .lim {
+  color: var(--muted-d);
+  margin-left: 4px;
+}
 .spark-cv {
   display: block;
   width: 100%;

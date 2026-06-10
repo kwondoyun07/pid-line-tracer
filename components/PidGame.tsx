@@ -59,6 +59,8 @@ const SPARK_H = 64;
 const SPARK_CAP = 420; // 60Hz × 7초
 // 스키드 마크 임계: 서보 포화 + 횡오차가 이 값(px)을 넘으면 타이어 자국을 남긴다
 const SKID_E = 22;
+// P/I/D 항 색 — globals.css 의 --p-color/--i-color/--d-color 와 동일 값(캔버스용 rgb)
+const TERM_RGB = { p: "82, 214, 206", i: "224, 152, 46", d: "167, 139, 250" } as const;
 
 // ── 연석(타이트 코너) 구간 사전 계산 ──────────────────────────
 // 회전 반경 90px 미만 구간을 ±6 인덱스 확장 후 병합해, 도로 양 가장자리의
@@ -202,6 +204,7 @@ export default function PidGame() {
   const sparkRef = useRef<HTMLCanvasElement>(null);
   const sparkCtxRef = useRef<CanvasRenderingContext2D | null>(null);
   const eHistRef = useRef<number[]>([]);
+  const termHistRef = useRef<{ p: number; i: number; d: number }[]>([]);
   // 정적 트랙 레이어(도로·연석·중심선·출발선) — 마운트 시 1회 렌더
   const trackLayerRef = useRef<HTMLCanvasElement | null>(null);
   // 스키드 마크 누적 레이어(랩 동안 잔존, 리셋 시 클리어)
@@ -334,9 +337,26 @@ export default function PidGame() {
     ctx.moveTo(0, h / 2);
     ctx.lineTo(w, h / 2);
     ctx.stroke();
+    const stepX = w / SPARK_CAP;
+    // P/I/D 항별 조향 기여(±MAXTURN 정규화, 클램프 전 값이라 위아래로 잘릴 수 있음)
+    const terms = termHistRef.current;
+    if (terms.length > 1) {
+      for (const k of ["p", "i", "d"] as const) {
+        ctx.strokeStyle = `rgba(${TERM_RGB[k]}, 0.45)`;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        for (let i = 0; i < terms.length; i++) {
+          const x = w - (terms.length - 1 - i) * stepX;
+          const y = h / 2 - (terms[i][k] / SIM.MAXTURN) * (h / 2 - pad);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    }
+    // 오차 e(t) 본선
     const hist = eHistRef.current;
     if (hist.length < 2) return;
-    const stepX = w / SPARK_CAP;
     ctx.strokeStyle = "rgba(82,214,206,.9)";
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -734,6 +754,8 @@ export default function PidGame() {
         }
         eHistRef.current.push(car.e);
         if (eHistRef.current.length > SPARK_CAP) eHistRef.current.shift();
+        termHistRef.current.push({ p: car.termP, i: car.termI, d: car.termD });
+        if (termHistRef.current.length > SPARK_CAP) termHistRef.current.shift();
         accRef.current -= SIM.DT;
       }
       if (clockRef.current) clockRef.current.textContent = car.t.toFixed(2);
@@ -771,6 +793,7 @@ export default function PidGame() {
     trailRef.current = [];
     fullTrailRef.current = [];
     eHistRef.current = [];
+    termHistRef.current = [];
     skidCtxRef.current?.clearRect(0, 0, FIELD.w, FIELD.h);
     accRef.current = 0;
     lastRef.current = 0;
@@ -971,8 +994,13 @@ export default function PidGame() {
 
           <div className="spark">
             <div className="spark-top">
-              <span>오차 추이 e(t)</span>
-              <span>최근 7초 · 점선 = 이탈 한계 근사 ±{OFFROAD_E}px</span>
+              <span>오차 추이 e(t) + P/I/D 기여</span>
+              <span className="spark-legend">
+                <i className="lg" style={{ background: "var(--p-color)" }} />P
+                <i className="lg" style={{ background: "var(--i-color)" }} />I
+                <i className="lg" style={{ background: "var(--d-color)" }} />D
+                <span className="lim">· 점선 = 이탈 한계 ±{OFFROAD_E}px</span>
+              </span>
             </div>
             <canvas className="spark-cv" ref={sparkRef} />
           </div>
