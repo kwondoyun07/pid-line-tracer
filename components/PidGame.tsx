@@ -138,6 +138,7 @@ export default function PidGame() {
   const [shake, setShake] = useState(false);
   const [flash, setFlash] = useState(false);
   const [pulse, setPulse] = useState(false);
+  const [count, setCount] = useState<string | null>(null);
 
   // ── refs (애니메이션 루프가 최신값을 읽기 위함) ───────────────
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -170,6 +171,9 @@ export default function PidGame() {
   const fxRafRef = useRef<number | null>(null);
   const fxLastRef = useRef(0);
   const fxTimersRef = useRef<number[]>([]);
+  // 출발 카운트다운 타이머(스킵/정지 시 일괄 클리어)
+  const countTimersRef = useRef<number[]>([]);
+  const countingRef = useRef(false);
   const dnfBlinkRef = useRef(0); // DNF 차량 점멸 누적 시간(s)
   // PID 항별 미터
   const mPFill = useRef<HTMLDivElement>(null);
@@ -738,16 +742,48 @@ export default function PidGame() {
     draw();
   }, [draw, resetErr, updateMeters, drawSpark]);
 
-  const start = useCallback(() => {
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    reset();
+  // 실제 출발(카운트다운 종료/스킵 후 호출). reset 은 카운트다운 시작 시 끝났다.
+  const launch = useCallback(() => {
     if (carRef.current) carRef.current.state = "run";
     setStatus({ label: "주행 중", kind: "run" });
     lastRef.current = 0;
     rafRef.current = requestAnimationFrame(loop);
-  }, [reset, loop]);
+  }, [loop]);
+
+  // 출발: 3·2·1·GO(≈1초 압축). 카운트다운 중 재클릭하면 즉시 출발(스킵).
+  const start = useCallback(() => {
+    if (countingRef.current) {
+      for (const id of countTimersRef.current) clearTimeout(id);
+      countTimersRef.current = [];
+      countingRef.current = false;
+      setCount(null);
+      launch();
+      return;
+    }
+    // GO 표시 잔여 타이머가 새 카운트다운 숫자를 지우지 않도록 항상 클리어
+    for (const id of countTimersRef.current) clearTimeout(id);
+    countTimersRef.current = [];
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    reset();
+    countingRef.current = true;
+    setCount("3");
+    const at = (ms: number, fn: () => void) =>
+      countTimersRef.current.push(window.setTimeout(fn, ms));
+    at(250, () => setCount("2"));
+    at(500, () => setCount("1"));
+    at(750, () => {
+      countingRef.current = false;
+      setCount("GO");
+      launch();
+    });
+    at(1050, () => setCount(null));
+  }, [reset, launch]);
 
   const stop = useCallback(() => {
+    for (const id of countTimersRef.current) clearTimeout(id);
+    countTimersRef.current = [];
+    countingRef.current = false;
+    setCount(null);
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     reset();
@@ -840,6 +876,7 @@ export default function PidGame() {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       if (fxRafRef.current) cancelAnimationFrame(fxRafRef.current);
       for (const id of fxTimersRef.current) clearTimeout(id);
+      for (const id of countTimersRef.current) clearTimeout(id);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -870,6 +907,13 @@ export default function PidGame() {
               )}
             </div>
             {flash && <div className="finish-flash" />}
+            {count !== null && (
+              <div className="count-overlay" key={count}>
+                <span className={count === "GO" ? "cnum go" : "cnum"}>
+                  {count}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="err">

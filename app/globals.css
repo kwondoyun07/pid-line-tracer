@@ -380,6 +380,37 @@ canvas#track {
   transform-origin: left bottom;
 }
 
+/* ── 출발 카운트다운 ────────────────────────────────────────── */
+.count-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.cnum {
+  font-family: var(--mono);
+  font-size: 84px;
+  font-weight: 600;
+  color: var(--ink);
+  text-shadow: 0 0 30px rgba(82, 214, 206, 0.5);
+  animation: countpop 0.25s ease-out;
+}
+.cnum.go {
+  color: var(--good);
+  text-shadow: 0 0 30px rgba(91, 201, 138, 0.5);
+}
+@keyframes countpop {
+  0% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 /* ── PID term meters ────────────────────────────────────────── */
 .meters {
   display: flex;
@@ -862,5 +893,8 @@ li.fresh {
   .finish-flash {
     animation: none;
     opacity: 0;
+  }
+  .cnum {
+    animation: none;
   }
 }
