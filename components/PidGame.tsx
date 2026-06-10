@@ -999,7 +999,7 @@ export default function PidGame() {
                 <i className="lg" style={{ background: "var(--p-color)" }} />P
                 <i className="lg" style={{ background: "var(--i-color)" }} />I
                 <i className="lg" style={{ background: "var(--d-color)" }} />D
-                <span className="lim">· 점선 = 이탈 한계 ±{OFFROAD_E}px</span>
+                <span className="lim">· 최근 7초 · 점선 = 이탈 한계 ±{OFFROAD_E}px</span>
               </span>
             </div>
             <canvas className="spark-cv" ref={sparkRef} />
