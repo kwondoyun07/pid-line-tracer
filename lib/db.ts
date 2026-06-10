@@ -47,6 +47,8 @@ async function ensureInit(): Promise<void> {
           created_at INTEGER NOT NULL
         )
       `);
+      // uid 컬럼 마이그레이션 (기존 배포에 uid 없을 경우 추가)
+      try { await db.execute("ALTER TABLE scores ADD COLUMN uid TEXT"); } catch {}
       const count = await db.execute("SELECT COUNT(*) AS c FROM scores");
       const c = Number(count.rows[0]?.c ?? 0);
       if (c === 0) {
@@ -90,12 +92,13 @@ export async function listScores(): Promise<ScoreRow[]> {
     await ensureInit();
     const db = getClient();
     const res = await db.execute({
-      sql: `SELECT id, name, kp, ki, kd, v, t, seed, created_at
+      sql: `SELECT id, uid, name, kp, ki, kd, v, t, seed, created_at
             FROM scores ORDER BY t ASC LIMIT ?`,
       args: [LIMIT],
     });
     return res.rows.map((r) => ({
       id: String(r.id),
+      uid: r.uid ? String(r.uid) : null,
       name: String(r.name),
       kp: Number(r.kp),
       ki: Number(r.ki),
@@ -112,6 +115,7 @@ export async function listScores(): Promise<ScoreRow[]> {
 export async function addScore(input: ScoreInput): Promise<ScoreRow> {
   const row: ScoreRow = {
     id: makeId(),
+    uid: input.uid ?? null,
     name: input.name ?? "익명 드라이버",
     kp: input.kp,
     ki: input.ki,
@@ -125,31 +129,49 @@ export async function addScore(input: ScoreInput): Promise<ScoreRow> {
   if (isPersistent) {
     await ensureInit();
     const db = getClient();
-    const existing = await db.execute({
-      sql: `SELECT id, t FROM scores WHERE name = ? AND seed = 0 LIMIT 1`,
-      args: [row.name],
-    });
+
+    // uid 있으면 uid 기준, 없으면 이름 기준으로 중복 검색 (레거시 호환)
+    const dedupSql = row.uid
+      ? `SELECT id, t FROM scores WHERE uid = ? AND seed = 0 LIMIT 1`
+      : `SELECT id, t FROM scores WHERE name = ? AND seed = 0 LIMIT 1`;
+    const dedupArg = (row.uid ?? row.name) as string;
+
+    const existing = await db.execute({ sql: dedupSql, args: [dedupArg] });
     if (existing.rows.length > 0) {
       const existingT = Number(existing.rows[0].t);
+      const existingId = String(existing.rows[0].id);
       if (existingT <= row.t) {
-        return { ...row, id: String(existing.rows[0].id), t: existingT };
+        // 기존 기록이 더 빠름 — 이름만 최신으로 갱신
+        await db.execute({
+          sql: `UPDATE scores SET name = ? WHERE id = ?`,
+          args: [row.name, existingId],
+        });
+        return { ...row, id: existingId, t: existingT };
       }
       await db.execute({
         sql: `DELETE FROM scores WHERE id = ?`,
-        args: [existing.rows[0].id],
+        args: [existingId],
       });
     }
+
     await db.execute({
-      sql: `INSERT INTO scores (id, name, kp, ki, kd, v, t, seed, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-      args: [row.id, row.name, row.kp, row.ki, row.kd, row.v, row.t, row.createdAt],
+      sql: `INSERT INTO scores (id, uid, name, kp, ki, kd, v, t, seed, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+      args: [row.id, row.uid, row.name, row.kp, row.ki, row.kd, row.v, row.t, row.createdAt],
     });
     return row;
   }
 
-  const existingIdx = memory.findIndex((r) => !r.seed && r.name === row.name);
+  // 메모리 경로: uid 있으면 uid 기준, 없으면 이름 기준
+  const existingIdx = memory.findIndex(
+    (r) => !r.seed && (row.uid ? r.uid === row.uid : r.name === row.name),
+  );
   if (existingIdx >= 0) {
-    if (memory[existingIdx].t <= row.t) return memory[existingIdx];
+    if (memory[existingIdx].t <= row.t) {
+      // 기존 기록이 더 빠름 — 이름만 갱신
+      memory[existingIdx] = { ...memory[existingIdx], name: row.name };
+      return memory[existingIdx];
+    }
     memory.splice(existingIdx, 1);
   }
   memory.push(row);

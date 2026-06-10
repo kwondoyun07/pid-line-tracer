@@ -4,6 +4,7 @@ import { SIM } from "./sim";
 
 export interface ScoreRow {
   id: string;
+  uid: string | null; // 브라우저 쿠키 ID (시드 기록·레거시는 null)
   name: string;
   kp: number;
   ki: number;
@@ -16,6 +17,7 @@ export interface ScoreRow {
 
 // 제출 페이로드(서버에서 검증·정규화하기 전).
 export interface ScoreInput {
+  uid?: string;
   name?: string;
   kp: number;
   ki: number;
@@ -54,8 +56,8 @@ export const PRESETS: Preset[] = [
 
 // 항상 존재하는 기준 기록. 초기화해도 남는다.
 export const SEED_SCORES: Omit<ScoreRow, "id" | "createdAt">[] = [
-  { name: "데모봇 (잘 튜닝된 PID)", kp: 0.75, ki: 0.05, kd: 0.45, v: 265, t: 9.73, seed: true },
-  { name: "P만 사용한 봇", kp: 0.6, ki: 0, kd: 0, v: 140, t: 18.32, seed: true },
+  { uid: null, name: "데모봇 (잘 튜닝된 PID)", kp: 0.75, ki: 0.05, kd: 0.45, v: 265, t: 9.73, seed: true },
+  { uid: null, name: "P만 사용한 봇", kp: 0.6, ki: 0, kd: 0, v: 140, t: 18.32, seed: true },
 ];
 
 const isFiniteNum = (x: unknown): x is number =>
@@ -89,7 +91,13 @@ export function sanitizeScore(input: unknown): ScoreInput | null {
   if (!name) name = "익명 드라이버";
   name = name.slice(0, 24);
 
+  const uid =
+    typeof o.uid === "string" && o.uid.length > 0 && o.uid.length <= 64
+      ? o.uid
+      : undefined;
+
   return {
+    uid,
     name,
     kp,
     ki,

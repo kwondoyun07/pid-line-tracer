@@ -210,6 +210,7 @@ export default function PidGame() {
   const lastRef = useRef(0);
   const gainsRef = useRef<Gains>({ ...DEFAULT_GAINS });
   const nameRef = useRef("");
+  const uidRef = useRef("");
   const clockRef = useRef<HTMLSpanElement>(null);
   const errFillRef = useRef<HTMLDivElement>(null);
   const progRef = useRef<HTMLElement>(null);
@@ -247,8 +248,15 @@ export default function PidGame() {
   const mUVal = useRef<HTMLSpanElement>(null);
   const satRef = useRef<HTMLParagraphElement>(null);
 
-  // 마운트 시 쿠키에서 드라이버 닉네임 복원 (없으면 랜덤 생성 후 저장)
+  // 마운트 시 쿠키에서 uid(영구 ID)와 드라이버 닉네임 복원
   useEffect(() => {
+    let uid = getCookie("pid_uid");
+    if (!uid) {
+      uid = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      setCookie("pid_uid", uid);
+    }
+    uidRef.current = uid;
+
     let saved = getCookie("pid_driver");
     if (!saved) {
       saved = randomDriverName();
@@ -644,12 +652,13 @@ export default function PidGame() {
   const submitScore = useCallback(async (t: number) => {
     const g = gainsRef.current;
     const payload = {
+      uid: uidRef.current || undefined,
       name: nameRef.current.trim(),
       kp: g.kp,
       ki: g.ki,
       kd: g.kd,
       v: Math.round(g.v),
-      t: Math.round(t * 100) / 100,
+      t: Math.round(t * 1000) / 1000,
     };
     setSubmitting(true);
     setErrMsg(null);
