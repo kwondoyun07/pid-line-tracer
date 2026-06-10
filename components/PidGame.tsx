@@ -1149,11 +1149,6 @@ export default function PidGame() {
         <div className="board-head">
           <h2>리더보드</h2>
           <span className="sub">완주 시간 빠른 순</span>
-          {persistent !== null && (
-            <span className={`persist-tag ${persistent ? "on" : "off"}`}>
-              {persistent ? "공유 DB 연결됨" : "이 세션 한정"}
-            </span>
-          )}
         </div>
 
         {errMsg && (
@@ -1190,16 +1185,6 @@ export default function PidGame() {
           </ul>
         )}
 
-        <div className="board-foot">
-          <button
-            className="link-btn"
-            onClick={clearBoard}
-            type="button"
-            disabled={submitting}
-          >
-            기록 초기화(기준 기록은 유지)
-          </button>
-        </div>
       </section>
     </>
   );
