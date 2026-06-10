@@ -856,8 +856,11 @@ li.fresh {
     transition: none;
   }
   .track-frame.shake,
-  .finish-flash,
   .clock.pulse {
     animation: none;
+  }
+  .finish-flash {
+    animation: none;
+    opacity: 0;
   }
 }
