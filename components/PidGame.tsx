@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CENTER as C, N, ROAD_WIDTH, FIELD } from "@/lib/track";
+import { CENTER as C, N, RADII, ROAD_WIDTH, FIELD } from "@/lib/track";
 import { makeCar, step, SIM, type Car, type Gains } from "@/lib/sim";
 import {
   DEFAULT_GAINS,
@@ -24,6 +24,58 @@ function esc(s: string) {
   return s; // React가 텍스트를 자동 이스케이프하므로 별도 처리 불필요
 }
 
+// ── 오차 스파크라인 설정 ───────────────────────────────────────
+const SPARK_W = 880;
+const SPARK_H = 64;
+const SPARK_CAP = 420; // 60Hz × 7초
+
+// ── 연석(타이트 코너) 구간 사전 계산 ──────────────────────────
+// 회전 반경 90px 미만 구간을 ±6 인덱스 확장 후 병합해, 도로 양 가장자리의
+// 오프셋 폴리라인을 만들어 둔다(흰 바탕 + 빨간 점선 = 줄무늬 연석).
+type Zone = { inner: [number, number][]; outer: [number, number][] };
+const CURB_ZONES: Zone[] = (() => {
+  const tight = new Array<boolean>(N).fill(false);
+  for (let i = 0; i < N; i++)
+    if (RADII[i] < 90)
+      for (let k = -6; k <= 6; k++) tight[(((i + k) % N) + N) % N] = true;
+
+  const runs: [number, number][] = [];
+  let start = -1;
+  for (let i = 0; i < N; i++) {
+    if (tight[i] && start < 0) start = i;
+    if (!tight[i] && start >= 0) {
+      runs.push([start, i - 1]);
+      start = -1;
+    }
+  }
+  if (start >= 0) {
+    // 마지막 구간이 인덱스 0과 이어지면 첫 구간과 병합
+    if (runs.length > 0 && tight[0]) runs[0][0] = start - N;
+    else runs.push([start, N - 1]);
+  }
+
+  const off = ROAD_WIDTH / 2 - 2;
+  return runs
+    .filter(([a, b]) => b - a >= 8)
+    .map(([a, b]) => {
+      const inner: [number, number][] = [];
+      const outer: [number, number][] = [];
+      for (let i = a; i <= b; i++) {
+        const ii = ((i % N) + N) % N;
+        const p = C[ii];
+        const q = C[(ii + 1) % N];
+        let tx = q[0] - p[0];
+        let ty = q[1] - p[1];
+        const tl = Math.hypot(tx, ty) || 1;
+        tx /= tl;
+        ty /= tl;
+        inner.push([p[0] - ty * off, p[1] + tx * off]);
+        outer.push([p[0] + ty * off, p[1] - tx * off]);
+      }
+      return { inner, outer };
+    });
+})();
+
 export default function PidGame() {
   // ── React state (UI 표시용) ──────────────────────────────────
   const [gains, setGains] = useState<Gains>({ ...DEFAULT_GAINS });
@@ -34,6 +86,7 @@ export default function PidGame() {
   const [freshId, setFreshId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [bestT, setBestT] = useState<number | null>(null);
 
   // ── refs (애니메이션 루프가 최신값을 읽기 위함) ───────────────
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -47,6 +100,25 @@ export default function PidGame() {
   const nameRef = useRef("");
   const clockRef = useRef<HTMLSpanElement>(null);
   const errFillRef = useRef<HTMLDivElement>(null);
+  const progRef = useRef<HTMLElement>(null);
+  // 베스트 랩(이 세션 한정): 시간 비교용 ref + 라인 표시용 자취
+  const bestTRef = useRef<number | null>(null);
+  const bestTrailRef = useRef<[number, number][]>([]);
+  const fullTrailRef = useRef<[number, number][]>([]);
+  // 오차 스파크라인
+  const sparkRef = useRef<HTMLCanvasElement>(null);
+  const sparkCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+  const eHistRef = useRef<number[]>([]);
+  // PID 항별 미터
+  const mPFill = useRef<HTMLDivElement>(null);
+  const mIFill = useRef<HTMLDivElement>(null);
+  const mDFill = useRef<HTMLDivElement>(null);
+  const mUFill = useRef<HTMLDivElement>(null);
+  const mPVal = useRef<HTMLSpanElement>(null);
+  const mIVal = useRef<HTMLSpanElement>(null);
+  const mDVal = useRef<HTMLSpanElement>(null);
+  const mUVal = useRef<HTMLSpanElement>(null);
+  const satRef = useRef<HTMLParagraphElement>(null);
 
   // 최신 name 을 ref 에 반영(제출 시 stale 방지)
   useEffect(() => {
@@ -69,6 +141,83 @@ export default function PidGame() {
     const m = Math.abs(frac);
     el.style.background =
       m < 0.45 ? "var(--good)" : m < 0.8 ? "var(--amber)" : "var(--danger)";
+  }, []);
+
+  // ── PID 항별 미터 ────────────────────────────────────────────
+  const setMeter = useCallback(
+    (
+      fill: HTMLDivElement | null,
+      val: HTMLSpanElement | null,
+      x: number,
+    ) => {
+      if (!fill || !val) return;
+      const frac = Math.max(-1, Math.min(1, x / SIM.MAXTURN));
+      if (frac >= 0) {
+        fill.style.left = "50%";
+        fill.style.width = `${frac * 50}%`;
+      } else {
+        fill.style.left = `${50 + frac * 50}%`;
+        fill.style.width = `${-frac * 50}%`;
+      }
+      val.textContent = (x >= 0 ? "+" : "") + x.toFixed(1);
+    },
+    [],
+  );
+
+  const updateMeters = useCallback(
+    (car: Car) => {
+      setMeter(mPFill.current, mPVal.current, car.termP);
+      setMeter(mIFill.current, mIVal.current, car.termI);
+      setMeter(mDFill.current, mDVal.current, car.termD);
+      setMeter(mUFill.current, mUVal.current, car.u);
+      const sat = satRef.current;
+      if (sat) {
+        sat.textContent = car.saturated
+          ? "⚠ 포화 — 요구 명령이 서보 한계(±4.5 rad/s)를 초과"
+          : "서보 한계 ±4.5 rad/s";
+        sat.classList.toggle("on", car.saturated);
+      }
+    },
+    [setMeter],
+  );
+
+  // ── 오차 스파크라인 ──────────────────────────────────────────
+  const drawSpark = useCallback(() => {
+    const ctx = sparkCtxRef.current;
+    if (!ctx) return;
+    const w = SPARK_W;
+    const h = SPARK_H;
+    const pad = 4;
+    ctx.clearRect(0, 0, w, h);
+    // DNF 경계(±56px)와 중심선
+    ctx.strokeStyle = "rgba(229,84,75,.4)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    ctx.moveTo(0, pad);
+    ctx.lineTo(w, pad);
+    ctx.moveTo(0, h - pad);
+    ctx.lineTo(w, h - pad);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "#1e2a35";
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+    const hist = eHistRef.current;
+    if (hist.length < 2) return;
+    const stepX = w / SPARK_CAP;
+    ctx.strokeStyle = "rgba(82,214,206,.9)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i < hist.length; i++) {
+      const x = w - (hist.length - 1 - i) * stepX;
+      const y = h / 2 - (hist[i] / SIM.DNF) * (h / 2 - pad);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
   }, []);
 
   // ── 렌더링 ───────────────────────────────────────────────────
@@ -163,6 +312,29 @@ export default function PidGame() {
     [],
   );
 
+  const drawCurbs = useCallback((ctx: CanvasRenderingContext2D) => {
+    const strokeZone = (pts: [number, number][]) => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      // 흰 바탕 + 빨간 점선 = 줄무늬 연석
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "#cfd8e2";
+      ctx.stroke();
+      ctx.setLineDash([8, 8]);
+      ctx.strokeStyle = "#c0392b";
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    ctx.lineWidth = 5;
+    ctx.lineCap = "butt";
+    for (const z of CURB_ZONES) {
+      strokeZone(z.inner);
+      strokeZone(z.outer);
+    }
+    ctx.lineCap = "round";
+  }, []);
+
   const draw = useCallback(() => {
     const ctx = ctxRef.current;
     const car = carRef.current;
@@ -179,6 +351,8 @@ export default function PidGame() {
     ctx.lineWidth = ROAD_WIDTH - 8;
     tracePath(ctx);
     ctx.stroke();
+    // 타이트 코너 연석
+    drawCurbs(ctx);
     // 따라갈 중심선
     ctx.strokeStyle = "#e0982e";
     ctx.lineWidth = 2.4;
@@ -188,6 +362,16 @@ export default function PidGame() {
     ctx.setLineDash([]);
     // 출발/도착선
     drawStartLine(ctx);
+    // 베스트 랩 고스트 라인
+    const bt = bestTrailRef.current;
+    if (bt.length > 1) {
+      ctx.strokeStyle = "rgba(231,238,244,.22)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(bt[0][0], bt[0][1]);
+      for (let i = 1; i < bt.length; i++) ctx.lineTo(bt[i][0], bt[i][1]);
+      ctx.stroke();
+    }
     // 자취
     const trail = trailRef.current;
     if (trail.length > 1) {
@@ -202,7 +386,22 @@ export default function PidGame() {
       }
     }
     if (car) drawCar(ctx, car);
-  }, [tracePath, drawStartLine, drawCar]);
+    // DNF 지점 표시
+    if (car && car.state === "dnf") {
+      ctx.strokeStyle = "#e5544b";
+      ctx.lineWidth = 2.5;
+      const r = 9;
+      ctx.beginPath();
+      ctx.moveTo(car.x - r, car.y - r);
+      ctx.lineTo(car.x + r, car.y + r);
+      ctx.moveTo(car.x + r, car.y - r);
+      ctx.lineTo(car.x - r, car.y + r);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(car.x, car.y, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }, [tracePath, drawStartLine, drawCar, drawCurbs]);
 
   // ── 기록 제출 ────────────────────────────────────────────────
   const submitScore = useCallback(async (t: number) => {
@@ -242,7 +441,17 @@ export default function PidGame() {
   const finishRun = useCallback(
     (car: Car) => {
       if (car.state === "finish") {
-        setStatus({ label: "완주!", kind: "fin" });
+        const isBest =
+          bestTRef.current === null || car.t < bestTRef.current;
+        if (isBest) {
+          bestTRef.current = car.t;
+          setBestT(car.t);
+          bestTrailRef.current = fullTrailRef.current.slice();
+        }
+        setStatus({
+          label: `완주 · ${car.t.toFixed(2)}s${isBest ? " · 베스트!" : ""}`,
+          kind: "fin",
+        });
         updateErr(0);
         void submitScore(car.t);
       } else if (car.state === "dnf") {
@@ -269,10 +478,19 @@ export default function PidGame() {
         step(car, gainsRef.current);
         trailRef.current.push([car.x, car.y]);
         if (trailRef.current.length > 150) trailRef.current.shift();
+        fullTrailRef.current.push([car.x, car.y]);
+        eHistRef.current.push(car.e);
+        if (eHistRef.current.length > SPARK_CAP) eHistRef.current.shift();
         accRef.current -= SIM.DT;
       }
       if (clockRef.current) clockRef.current.textContent = car.t.toFixed(2);
+      if (progRef.current)
+        progRef.current.textContent = String(
+          Math.min(100, Math.floor((car.prog / N) * 100)),
+        );
       updateErr(car.e);
+      updateMeters(car);
+      drawSpark();
       draw();
       if (car.state === "run") {
         rafRef.current = requestAnimationFrame(loop);
@@ -281,20 +499,25 @@ export default function PidGame() {
         finishRun(car);
       }
     },
-    [draw, updateErr, finishRun],
+    [draw, updateErr, updateMeters, drawSpark, finishRun],
   );
 
   const reset = useCallback(() => {
     const car = makeCar();
     carRef.current = car;
     trailRef.current = [];
+    fullTrailRef.current = [];
+    eHistRef.current = [];
     accRef.current = 0;
     lastRef.current = 0;
     if (clockRef.current) clockRef.current.textContent = "0.00";
+    if (progRef.current) progRef.current.textContent = "0";
     setStatus({ label: "대기", kind: "" });
     resetErr();
+    updateMeters(car);
+    drawSpark();
     draw();
-  }, [draw, resetErr]);
+  }, [draw, resetErr, updateMeters, drawSpark]);
 
   const start = useCallback(() => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -369,8 +592,19 @@ export default function PidGame() {
     cv.height = FIELD.h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctxRef.current = ctx;
+    const sc = sparkRef.current;
+    if (sc) {
+      const sctx = sc.getContext("2d");
+      if (sctx) {
+        sc.width = SPARK_W * dpr;
+        sc.height = SPARK_H * dpr;
+        sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        sparkCtxRef.current = sctx;
+      }
+    }
     carRef.current = makeCar();
     resetErr();
+    drawSpark();
     draw();
     void loadBoard();
     return () => {
@@ -396,6 +630,14 @@ export default function PidGame() {
               </div>
               <span className={`badge ${status.kind}`}>{status.label}</span>
             </div>
+            <div className="hud-right">
+              <span className="chip">
+                진행 <b ref={progRef}>0</b>%
+              </span>
+              {bestT !== null && (
+                <span className="chip best">베스트 {bestT.toFixed(2)}s</span>
+              )}
+            </div>
           </div>
 
           <div className="err">
@@ -408,6 +650,14 @@ export default function PidGame() {
               <div className="err-center" />
               <div className="err-fill" ref={errFillRef} />
             </div>
+          </div>
+
+          <div className="spark">
+            <div className="spark-top">
+              <span>오차 추이 e(t)</span>
+              <span>최근 7초 · 점선 = 이탈 한계 ±{SIM.DNF}px</span>
+            </div>
+            <canvas className="spark-cv" ref={sparkRef} />
           </div>
         </div>
 
@@ -447,6 +697,53 @@ export default function PidGame() {
               display={`${Math.round(gains.v)} px/s`}
               onChange={onSlide("v")}
             />
+          </div>
+
+          <h2>조향 명령 분해</h2>
+          <div className="meters">
+            <div className="meter">
+              <span className="ml">P</span>
+              <div className="mrail">
+                <div className="mcenter" />
+                <div className="mfill p" ref={mPFill} />
+              </div>
+              <span className="mval" ref={mPVal}>
+                +0.0
+              </span>
+            </div>
+            <div className="meter">
+              <span className="ml">I</span>
+              <div className="mrail">
+                <div className="mcenter" />
+                <div className="mfill i" ref={mIFill} />
+              </div>
+              <span className="mval" ref={mIVal}>
+                +0.0
+              </span>
+            </div>
+            <div className="meter">
+              <span className="ml">D</span>
+              <div className="mrail">
+                <div className="mcenter" />
+                <div className="mfill d" ref={mDFill} />
+              </div>
+              <span className="mval" ref={mDVal}>
+                +0.0
+              </span>
+            </div>
+            <div className="meter sum">
+              <span className="ml">Σ</span>
+              <div className="mrail">
+                <div className="mcenter" />
+                <div className="mfill u" ref={mUFill} />
+              </div>
+              <span className="mval" ref={mUVal}>
+                +0.0
+              </span>
+            </div>
+            <p className="msat" ref={satRef}>
+              서보 한계 ±{SIM.MAXTURN} rad/s
+            </p>
           </div>
 
           <h2>프리셋</h2>

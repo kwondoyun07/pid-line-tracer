@@ -36,6 +36,12 @@ export interface Car {
   t: number; // 경과 시간(s)
   e: number; // 현재 횡방향 오차(px)
   state: CarState;
+  // ── UI 텔레메트리(물리에는 영향 없음) ──
+  termP: number; // P 항의 조향 기여(rad/s)
+  termI: number; // I 항의 조향 기여(rad/s)
+  termD: number; // D 항의 조향 기여(rad/s)
+  u: number; // 클램프 후 최종 조향 명령(rad/s)
+  saturated: boolean; // 명령이 MAXTURN 에 걸렸는지
 }
 
 // 출발점(트랙 시작)에서 진행 방향을 바라보도록 차량을 초기화.
@@ -53,6 +59,11 @@ export function makeCar(): Car {
     t: 0,
     e: 0,
     state: "idle",
+    termP: 0,
+    termI: 0,
+    termD: 0,
+    u: 0,
+    saturated: false,
   };
 }
 
@@ -107,9 +118,14 @@ export function step(car: Car, g: Gains): void {
   const D = (e - car.prevE) / DT;
   car.prevE = e;
 
-  let cmd = -(g.kp * e + g.ki * car.I + g.kd * D); // 부호: 오차를 줄이는 방향
+  car.termP = -g.kp * e;
+  car.termI = -g.ki * car.I;
+  car.termD = -g.kd * D;
+  let cmd = car.termP + car.termI + car.termD; // 부호: 오차를 줄이는 방향
+  car.saturated = Math.abs(cmd) > MAXTURN;
   if (cmd > MAXTURN) cmd = MAXTURN;
   if (cmd < -MAXTURN) cmd = -MAXTURN;
+  car.u = cmd;
 
   // 조향 서보 1차 지연
   car.omega += (cmd - car.omega) * (DT / TAU);
