@@ -1096,8 +1096,10 @@ export default function PidGame() {
                   <span className="who">
                     <span className="nm">{esc(e.name)}</span>
                     <span className="gn">
-                      Kp {fmtVal(e.kp)} · Ki {fmtVal(e.ki)} · Kd {fmtVal(e.kd)}{" "}
-                      · v {e.v}
+                      <span className="gchip p">Kp {fmtVal(e.kp)}</span>
+                      <span className="gchip i">Ki {fmtVal(e.ki)}</span>
+                      <span className="gchip d">Kd {fmtVal(e.kd)}</span>
+                      <span className="gchip v">v {e.v}</span>
                     </span>
                   </span>
                   <span className="tm">
